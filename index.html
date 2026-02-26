@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>할일 앱</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --card: #1e1e1e;
+      --border: #2a2a2a;
+      --accent: #e8ff47;
+      --accent-dim: rgba(232, 255, 71, 0.12);
+      --text: #f0f0f0;
+      --muted: #666;
+      --danger: #ff4f4f;
+      --done: #3a3a3a;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Noto Sans KR', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 60px 20px;
+    }
+
+    /* Noise overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    header {
+      margin-bottom: 40px;
+    }
+
+    .label {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 6vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+
+    h1 span {
+      color: var(--accent);
+    }
+
+    .stats {
+      margin-top: 14px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 20px;
+    }
+
+    .stats b {
+      color: var(--text);
+    }
+
+    /* Input area */
+    .input-area {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 28px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      transition: border-color 0.2s;
+    }
+
+    .input-area:focus-within {
+      border-color: var(--accent);
+    }
+
+    .input-area input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 16px;
+      font-family: 'Noto Sans KR', sans-serif;
+      color: var(--text);
+      caret-color: var(--accent);
+    }
+
+    .input-area input::placeholder {
+      color: var(--muted);
+    }
+
+    .add-btn {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      font-size: 22px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s, opacity 0.15s;
+      flex-shrink: 0;
+    }
+
+    .add-btn:hover { transform: scale(1.08); }
+    .add-btn:active { transform: scale(0.95); }
+
+    /* Filter tabs */
+    .filters {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+
+    .filter-btn {
+      padding: 6px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-family: 'Noto Sans KR', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .filter-btn:hover:not(.active) {
+      color: var(--text);
+      border-color: #444;
+    }
+
+    /* Todo list */
+    .todo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .todo-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      animation: slideIn 0.25s ease;
+      transition: border-color 0.2s, opacity 0.3s;
+    }
+
+    .todo-item.done {
+      opacity: 0.5;
+    }
+
+    .todo-item.done .todo-text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Checkbox */
+    .check-box {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid var(--border);
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .check-box:hover { border-color: var(--accent); }
+
+    .check-box.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .check-box.checked::after {
+      content: '✓';
+      font-size: 13px;
+      color: #000;
+      font-weight: 700;
+    }
+
+    .todo-text {
+      flex: 1;
+      font-size: 15px;
+      line-height: 1.4;
+      word-break: break-all;
+    }
+
+    /* Edit input */
+    .edit-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--accent);
+      outline: none;
+      font-size: 15px;
+      font-family: 'Noto Sans KR', sans-serif;
+      color: var(--text);
+      padding-bottom: 2px;
+    }
+
+    /* Action buttons */
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      width: 32px;
+      height: 32px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      transition: all 0.2s;
+      color: var(--muted);
+    }
+
+    .icon-btn:hover.edit { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+    .icon-btn:hover.del { color: var(--danger); border-color: var(--danger); background: rgba(255,79,79,0.1); }
+    .icon-btn:hover.save { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 60px 0;
+      color: var(--muted);
+    }
+
+    .empty-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+    }
+
+    .empty p { font-size: 14px; }
+
+    /* Clear all */
+    .bottom-bar {
+      margin-top: 24px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .clear-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Space Mono', monospace;
+      text-decoration: underline;
+      transition: color 0.2s;
+    }
+
+    .clear-btn:hover { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <p class="label">// today's tasks</p>
+      <h1>할일 <span>앱</span></h1>
+      <div class="stats">
+        <span>전체 <b id="total">0</b></span>
+        <span>완료 <b id="done-count">0</b></span>
+        <span>남은 <b id="remain">0</b></span>
+      </div>
+    </header>
+
+    <div class="input-area">
+      <input type="text" id="new-todo" placeholder="새 할일을 입력하세요…" autocomplete="off" />
+      <button class="add-btn" onclick="addTodo()" title="추가">+</button>
+    </div>
+
+    <div class="filters">
+      <button class="filter-btn active" onclick="setFilter('all', this)">전체</button>
+      <button class="filter-btn" onclick="setFilter('active', this)">진행중</button>
+      <button class="filter-btn" onclick="setFilter('done', this)">완료</button>
+    </div>
+
+    <div class="todo-list" id="todo-list"></div>
+
+    <div class="bottom-bar">
+      <button class="clear-btn" onclick="clearDone()">완료 항목 지우기</button>
+    </div>
+  </div>
+
+  <script type="module">
+    // ─── Firebase 초기화 ───────────────────────────────────────────
+    // ─── Firebase 임포트 ──────────────────────────────────────────────
+    import { initializeApp }    from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+    import { getAnalytics }     from "https://www.gstatic.com/firebasejs/12.9.0/firebase-analytics.js";
+    import {
+      getDatabase,
+      ref,
+      push,
+      update,
+      remove,
+      onValue,
+      set
+    } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-database.js";
+
+    // ─── Firebase 초기화 ──────────────────────────────────────────────
+    const firebaseConfig = {
+      apiKey:            "AIzaSyA3RsiRCKj1dYWMk7BHw8NKerqMC6YgeZk",
+      authDomain:        "todoapp-kevin0o.firebaseapp.com",
+      databaseURL:       "https://todoapp-kevin0o-default-rtdb.firebaseio.com/",
+      projectId:         "todoapp-kevin0o",
+      storageBucket:     "todoapp-kevin0o.firebasestorage.app",
+      messagingSenderId: "128245043011",
+      appId:             "1:128245043011:web:221d81f283265a0dada9f6",
+      measurementId:     "G-YS76ZXLE7W"
+    };
+
+    const app      = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const db       = getDatabase(app);
+    const todosRef = ref(db, "todos");
+
+    // ─── 상태 ────────────────────────────────────────────────────────
+    let todos     = [];  // [{ id, text, done, createdAt }]
+    let filter    = 'all';
+    let editingId = null;
+
+    // ─── 유틸 ────────────────────────────────────────────────────────
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ─── 렌더링 ──────────────────────────────────────────────────────
+    function render() {
+      const list    = document.getElementById('todo-list');
+      const visible = todos.filter(t =>
+        filter === 'all' ? true : filter === 'done' ? t.done : !t.done
+      );
+
+      document.getElementById('total').textContent      = todos.length;
+      document.getElementById('done-count').textContent = todos.filter(t => t.done).length;
+      document.getElementById('remain').textContent     = todos.filter(t => !t.done).length;
+
+      if (visible.length === 0) {
+        list.innerHTML = `<div class="empty">
+          <div class="empty-icon">✦</div>
+          <p>${filter === 'done' ? '완료된 항목이 없어요.' : '할일이 없어요. 추가해 보세요!'}</p>
+        </div>`;
+        return;
+      }
+
+      list.innerHTML = '';
+      visible.forEach(todo => {
+        const item      = document.createElement('div');
+        item.className  = 'todo-item' + (todo.done ? ' done' : '');
+        item.dataset.id = todo.id;
+        const isEditing = editingId === todo.id;
+
+        item.innerHTML = `
+          <div class="check-box ${todo.done ? 'checked' : ''}" data-action="toggle" data-id="${todo.id}"></div>
+          ${isEditing
+            ? `<input class="edit-input" id="edit-input-${todo.id}" value="${escapeHtml(todo.text)}" data-id="${todo.id}" />`
+            : `<span class="todo-text">${escapeHtml(todo.text)}</span>`
+          }
+          <div class="actions">
+            ${isEditing
+              ? `<button class="icon-btn save" data-action="save" data-id="${todo.id}" title="저장">✓</button>`
+              : `<button class="icon-btn edit" data-action="edit" data-id="${todo.id}" title="수정">✎</button>`
+            }
+            <button class="icon-btn del" data-action="delete" data-id="${todo.id}" title="삭제">✕</button>
+          </div>
+        `;
+        list.appendChild(item);
+
+        if (isEditing) {
+          const inp = document.getElementById(`edit-input-${todo.id}`);
+          if (inp) {
+            inp.focus(); inp.select();
+            inp.addEventListener('keydown', e => {
+              if (e.key === 'Enter')  saveEdit(todo.id);
+              if (e.key === 'Escape') { editingId = null; render(); }
+            });
+          }
+        }
+      });
+    }
+
+    // ─── 이벤트 위임 ─────────────────────────────────────────────────
+    document.getElementById('todo-list').addEventListener('click', e => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const { action, id } = el.dataset;
+      if (action === 'toggle') toggleTodo(id);
+      if (action === 'edit')   { editingId = id; render(); }
+      if (action === 'save')   saveEdit(id);
+      if (action === 'delete') deleteTodo(id);
+    });
+
+    // ─── CRUD (Realtime Database) ─────────────────────────────────────
+
+    // 추가: push()로 새 노드 생성
+    async function addTodo() {
+      const input = document.getElementById('new-todo');
+      const text  = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      try {
+        await push(todosRef, {
+          text,
+          done:      false,
+          createdAt: Date.now()
+        });
+      } catch(err) {
+        console.error('추가 실패:', err);
+        alert('할일 추가에 실패했습니다.\nFirebase 규칙을 확인해 주세요.');
+      }
+    }
+
+    // 완료 토글: update()로 done 필드만 변경
+    async function toggleTodo(id) {
+      const t = todos.find(t => t.id === id);
+      if (!t) return;
+      try {
+        await update(ref(db, `todos/${id}`), { done: !t.done });
+      } catch(err) { console.error('토글 실패:', err); }
+    }
+
+    // 수정: update()로 text 필드만 변경
+    async function saveEdit(id) {
+      const input = document.getElementById(`edit-input-${id}`);
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      editingId = null;
+      try {
+        await update(ref(db, `todos/${id}`), { text });
+      } catch(err) {
+        console.error('수정 실패:', err);
+        render();
+      }
+    }
+
+    // 삭제: remove()로 노드 제거
+    async function deleteTodo(id) {
+      if (editingId === id) editingId = null;
+      try {
+        await remove(ref(db, `todos/${id}`));
+      } catch(err) { console.error('삭제 실패:', err); }
+    }
+
+    // 완료 항목 일괄 삭제
+    async function clearDone() {
+      const doneTodos = todos.filter(t => t.done);
+      if (doneTodos.length === 0) return;
+      try {
+        const updates = {};
+        doneTodos.forEach(t => { updates[`todos/${t.id}`] = null; });
+        await update(ref(db), updates);
+      } catch(err) { console.error('일괄 삭제 실패:', err); }
+    }
+
+    function setFilter(f, btn) {
+      filter = f;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    // ─── 전역 노출 ───────────────────────────────────────────────────
+    window.addTodo   = addTodo;
+    window.clearDone = clearDone;
+    window.setFilter = setFilter;
+
+    // ─── 키보드 ──────────────────────────────────────────────────────
+    document.getElementById('new-todo').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addTodo();
+    });
+
+    // ─── Realtime Database 실시간 리스너 ─────────────────────────────
+    // onValue: DB 변경 시 자동으로 todos 배열 갱신 후 렌더링
+    onValue(todosRef, snapshot => {
+      const data = snapshot.val();
+      if (data) {
+        todos = Object.entries(data)
+          .map(([id, val]) => ({ id, ...val }))
+          .sort((a, b) => b.createdAt - a.createdAt); // 최신순 정렬
+      } else {
+        todos = [];
+      }
+      render();
+    }, err => {
+      console.error('Realtime DB 연결 오류:', err);
+    });
+  </script>
+</body>
+</html>
